@@ -1,6 +1,6 @@
 ---
 name: improve-makefile
-description: Make a Makefile self-documenting with a single-awk `help` target, `## description` comments on each target, `##@` section headings and `make` printing the help by default. Use whenever the user asks to improve, tidy, clean up, document or add help to a Makefile, wants `make help` or `make` to list targets, mentions a self-documenting Makefile, or is adding targets to a Makefile that has no help yet. Also use when they ask whether to move from Make to just or Task.
+description: Self-documenting Makefile, where `make help` lists the targets people run, grouped under headings. Use when the user asks to improve, tidy or document a Makefile, wants a help target, is adding targets to a Makefile that has no help, or asks whether to move from Make to just or Task.
 metadata:
   author: Jian Yuan Lee
   url: https://www.jian.fyi/blog/a-better-self-documenting-makefile
@@ -8,15 +8,15 @@ metadata:
 
 # Improve a Makefile
 
-Make a Makefile explain itself: running `make` (or `make help`) lists each target people run, with a one-line description, grouped under section headings, in the order they appear in the file.
+Make a Makefile **self-documenting**: `make help` lists every **public target** (one people run by name, such as build, test or deploy) with a one-line description, grouped under headings, in file order. Helpers, file targets and pattern rules stay out of the help.
+
+Edit only what serves the help. Target names, recipes and indentation stay as they are, because scripts, CI and habits depend on them. Report any recipe bug you notice to the user.
+
+If the user is only asking about just or Task, go straight to [Make, just or Task](#make-just-or-task).
 
 ## The help target
 
-Use this recipe. It's one `awk` process, it works on stock macOS (GNU Make 3.81, BSD awk) as well as Linux, and it handles `include`d files:
-
 ```make
-.DEFAULT_GOAL := help
-
 ##@ General
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## " } \
@@ -35,58 +35,36 @@ Development
   test            Run the tests
 ```
 
-How it's built, so you can adapt it without breaking it:
+It works with stock macOS tools (GNU Make 3.81, BSD awk) and on Linux. When adapting it:
 
-- The target pattern is anchored to the start of the line. Only `name: ... ## text` lines match, so a recipe line with ` ## ` in it, such as a trailing shell comment, stays out of the help.
-- There's no `sort`, so targets come out in file order. That lets the author group related targets and put the important ones first.
-- `##@ Heading` lines become bold section headings.
-- `$(MAKEFILE_LIST)` covers every `include`d makefile, and each file's sections appear in the order Make reads them.
-- `$$` escapes `$` for Make. Recipe lines start with a tab. The continuation lines after `\` start with a tab, then spaces for alignment.
-- `%-15s` fits names up to 15 characters. If the longest documented target is longer, raise it to the longest name plus 2.
-- The class `[a-zA-Z0-9_.\/-]` covers names like `docs/serve`. Widen it if the file uses other characters in target names, but leave pattern rules (`%.o: %.c`) undocumented.
+- **Width:** `%-15s` fits names up to 15 characters. If the longest public target is longer, use its length plus 2.
+- **Names:** only `name: ... ## text` lines with a single target match. Widen `[a-zA-Z0-9_.\/-]` if a public target uses other characters.
+- **Includes:** `$(MAKEFILE_LIST)` covers `include`d files, in the order Make reads them.
 
 ## Steps
 
-1. **Read the whole Makefile and any files it `include`s.** Work out which targets people actually run (build, test, lint, run, deploy and so on) and which are internal helpers, file targets or pattern rules. Only the targets people run get a `##` description.
+1. **Sort the targets.** Read the Makefile and every file it `include`s. Save the `make -n <target>` output of each public target for step 6. Done when every target is marked public or internal.
 
-2. **Replace any existing help target.** Many Makefiles use the version from Victoria Drake's [How to create a self-documenting Makefile](https://dev.to/victoria/how-to-create-a-self-documenting-makefile-2b0e):
+2. **Add the help target**, replacing any existing one. The common `egrep | sort | awk` version uses the same `## ` format, so its descriptions carry over. Tell the user what changes: targets now appear in file order under headings, and recipe lines containing ` ## ` no longer show up.
 
-   ```make
-   help: ## Show this help
-   	@egrep -h '\s##\s' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
-   ```
+3. **Describe every public target** on its target line: `test: build ## Run the tests`. Start with an imperative verb, use sentence case with no full stop, and stay under 50 characters. Base the text on what the recipe does, since names can mislead. Done when every public target has a description and no internal one does.
 
-   Swap it for the recipe above and tell the user in a sentence or two what changes: only target lines are matched now, so recipe lines with ` ## ` no longer appear, and targets keep their file order and can be grouped under headings. The existing descriptions keep working because they use the same `## ` format.
+4. **Group targets under `##@` headings** if there are more than about five, for example General, Development, Testing and Release. Put headings around the existing order where you can. Moving a block can change behaviour: the first target is the default goal unless `.DEFAULT_GOAL` is set, variables in target lines expand where they are read, and Make 3.81 picks the first matching pattern rule.
 
-3. **Describe each target people run** with a short `## Verb phrase` on the target line: `test: build ## Run the tests`. Use the imperative mood and sentence case, with no full stop. Keep each one under about 50 characters so the help fits on one line. Base the text on what the recipe does, not on the target's name.
+5. **Settle the default goal and `.PHONY`.**
+   - Look for bare `make` calls in the README, CI config and scripts. If there are none and the Makefile is a task runner, add `.DEFAULT_GOAL := help` at the top. If something calls bare `make`, or bare `make` builds the project, ask the user first. Until they agree, set `.DEFAULT_GOAL` to the current default if adding `help` would displace it.
+   - Declare `help` and every other target that doesn't create a file of its own name as `.PHONY`.
 
-4. **Group targets under `##@` headings** when there are more than about five, for example `##@ General` (help), `##@ Development`, `##@ Testing` and `##@ Release`. Move target blocks into those sections only if that doesn't change behaviour. Make doesn't care about rule order except for the default goal, which step 5 handles.
+6. **Verify.** Done when all of these hold:
+   - `make help` shows each public target once, under the right heading, with aligned columns and nothing else
+   - bare `make` does what step 5 settled on (check with `make -n`)
+   - `make -n <target>` matches the output saved in step 1 for every public target, apart from `help` and any target that `.PHONY` now correctly forces to run
 
-5. **Make `help` the default goal, carefully.** `.DEFAULT_GOAL := help` changes what a bare `make` does. That's right for a task-runner Makefile. If the file is a real build (a C project where `make` builds `all`, or a repo whose docs or CI run plain `make`), ask before changing the default. Check the README, CI config and scripts for bare `make` calls first. If you keep the old default, `make help` still works.
+## Make, just or Task
 
-6. **Declare task targets as `.PHONY`** if they aren't already, so a file called `test` or `build` can't stop them from running. Leave real file targets alone.
+Keep Make where the README, CI or contributors already rely on `make <target>`, or where file targets do real work. For a pure task runner, these have help built in:
 
-7. **Verify.** Run `make help`, and `make` on its own if you changed the default goal. Check that:
-   - every documented target appears once, under the right heading
-   - no recipe or comment lines appear
-   - the columns line up
+- [just](https://github.com/casey/just): the comment above a recipe is its description in `just --list`, and `[group('dev')]` adds sections.
+- [Task](https://taskfile.dev): `task --list` shows each task's `desc:`.
 
-   Run one or two of the real targets (or `make -n <target>`) to confirm nothing else changed.
-
-## Keep the change focused
-
-Only change what makes the file document itself. Don't rename targets, rewrite recipes, add tools or switch indentation, because other people's scripts, CI and habits depend on them. If you notice a real bug in a recipe, mention it instead of fixing it silently.
-
-Optional extras, only if the user wants them:
-
-- Work out the column width from the longest target name.
-- Skip the colours when `NO_COLOR` is set or the output isn't a terminal (`[ -t 1 ]`).
-
-## When Make is the wrong tool
-
-If the Makefile is only a task runner (no file targets, every target `.PHONY`), you can mention in one sentence that some tools have help built in:
-
-- [just](https://github.com/casey/just) turns the comment above a recipe into its description in `just --list`, and `[group('dev')]` gives sections.
-- [Task](https://taskfile.dev) lists each task's `desc:` with `task --list`.
-
-Don't migrate unless asked. Keep Make wherever `make` is what people expect, for example when the README, CI or contributors' habits already rely on `make <target>`.
+Migrate only when the user asks for it.
