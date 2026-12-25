@@ -21,4 +21,5 @@ npx skills add jianyuan/skills --skill improve-makefile
 | Skill | What it does |
 | --- | --- |
 | [improve-makefile](skills/improve-makefile/SKILL.md) | Makes a Makefile self-documenting: a single-awk `help` target, `## description` comments on each target and `##@` section headings. Background: [A better self-documenting Makefile](https://www.jian.fyi/blog/a-better-self-documenting-makefile). |
+| [land-changes](skills/land-changes/SKILL.md) | Commits finished work and lands it on main. A branch is squashed into one commit, then deleted locally and on the remote. Stops if the remote has changes you don't have. Add `push` to always push main. |
 | [terraform-acceptance-tests-support-external-contributors](skills/terraform-acceptance-tests-support-external-contributors/SKILL.md) | Lets PRs from forks run a Terraform provider's acceptance tests once a maintainer approves the run. Covers the workflow, GitHub environments, secrets and Actions policy. |
