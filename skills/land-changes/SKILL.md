@@ -29,9 +29,19 @@ Run `git fetch --prune origin` if there is a remote, then check every row before
 **To stop:** leave the repo as it is, with no commit, pull, merge or push. Still read the change as in step 2, so one reply is enough to finish. Then report:
 
 - what you found, listing the commits or the PR
-- the command you suggest: `git fetch origin <main>:<main>` when main is behind (run from the branch), `git pull --ff-only` when the branch is behind, `gh pr merge --squash --delete-branch` for an open PR
+- the command you suggest, from the table below
 - uncommitted work that belongs in. With an open PR it has to be committed and pushed to the branch first, or the merge leaves it out
 - what you would leave out
+
+| Situation | Suggest |
+| --- | --- |
+| Main is behind, and you are on a branch | `git fetch origin <main>:<main>` |
+| Main is behind, and you are on it | `git pull --ff-only origin <main>` |
+| Main is behind and also has unpushed commits | Commit the work that belongs in, `git switch <main>` if you are on a branch, then `git pull --rebase origin <main>`. The unpushed commits get new hashes. |
+| The branch is behind | `git pull --ff-only` |
+| The branch has an open PR | `gh pr merge --squash --delete-branch` |
+
+When main is behind, also suggest installing dependencies if a manifest or lock file changed, then running the project's checks: the work was tested without those commits.
 
 Once the user answers, do what they chose, after running these checks again. A stop they have answered no longer blocks; anything new does.
 
